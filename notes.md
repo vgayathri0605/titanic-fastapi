@@ -248,3 +248,34 @@ API uses loaded model → makes prediction
                         ↓
 Returns result to user
 Its job is to serve predictions to anyone who asks. It never trains anything. It just loads what train.py already built and uses it.
+
+uvicorn   app.main  :  app   --reload
+│         │            │     │
+│         │            │     └── auto-restart when you save changes
+│         │              the FastAPI object named "app" inside that file
+│         └────────────────────the file app/main.py
+└───────────────────────the server that runs FastAPI
+
+## Phase 5 - ✅ Done
+
+### Running the server
+- Command: uvicorn app.main:app --reload
+- uvicorn → server that runs FastAPI
+- app.main → file app/main.py
+- app → FastAPI object inside that file
+- --reload → auto restart on file save
+
+### Testing
+- GET / → http://127.0.0.1:8000
+  - returns status, model_loaded, version
+  - 200 OK means server is running correctly
+
+- POST /predict → http://127.0.0.1:8000/docs
+  - tested via Swagger UI
+  - 3rd class male age 22 → prediction: 0, survived: No
+  - 1st class female age 35 → prediction: 1, survived: Yes
+
+### Key insight
+- train.py runs once → creates model.pkl
+- app/main.py runs all the time → serves predictions
+- model.pkl is the bridge between the two
