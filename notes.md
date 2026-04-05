@@ -25,7 +25,7 @@ and serves predictions via a REST API endpoint.
 - Created project structure (app/, src/, data/, saved_models/)
 - train.py created (empty for now)
 
-## Phase 3 - train model
+## Phase 3 - download data,train model,save it in pickel.
 import pandas as pd          # for loading and manipulating data (tables/dataframes)
 import numpy as np           # for numerical operations
 from sklearn.ensemble import RandomForestClassifier  # the ML model we're using
@@ -127,3 +127,124 @@ Train RandomForest model
 Check accuracy
         ↓
 Save model as model.pkl ✅
+
+## Phase 4 - ✅ Done
+PassengerInput — this defines exactly what data the API expects to receive. If someone sends wrong data (e.g. text instead of a number for Age), FastAPI automatically rejects it and returns an error. You don't have to write any validation code yourself.
+PredictionOutput — this defines exactly what the API sends back. Clean and predictable.
+This is called a schema — a contract between your API and whoever is calling it.
+
+### What we built
+- FastAPI application inside app/main.py
+- Two endpoints: GET / and POST /predict
+- Input and output schemas using Pydantic
+
+---
+
+### app/main.py - Complete Code Breakdown
+
+#### Imports
+- fastapi → the web framework
+- HTTPException → returns error responses (e.g. model not loaded)
+- BaseModel → from pydantic, used to define input/output structure
+- joblib → loads our saved model.pkl from disk
+- pandas → builds the input dataframe for model.predict()
+
+---
+
+#### Input Schema (PassengerInput)
+- Defines exactly what data the API expects to receive
+- Pclass: int → ticket class 1, 2 or 3
+- Sex: str → "male" or "female"
+- Age: float → passenger age
+- SibSp: int → number of siblings/spouses aboard
+- Parch: int → number of parents/children aboard
+- Fare: float → ticket fare
+- Embarked: str → port of embarkation "S", "C" or "Q"
+- If wrong data is sent (e.g. text instead of number) FastAPI
+  automatically rejects it — no extra validation code needed
+
+---
+
+#### Output Schema (PredictionOutput)
+- Defines exactly what the API sends back
+- prediction: int → 0 or 1
+- survived: str → "Yes" or "No"
+- probability: float → confidence score of the prediction
+
+---
+
+#### FastAPI App Creation
+- app = FastAPI(...) creates the application
+- title and description appear in auto-generated docs page
+- version="1.0" labels this as version 1 of this API
+- this "app" object is what uvicorn runs
+
+---
+
+#### Model Loading
+- joblib.load("saved_models/model.pkl") loads trained model from disk
+- runs ONCE when server starts — not on every request
+- loading once = fast predictions every time
+- try/except handles failure gracefully
+  - if model.pkl missing → model = None
+  - server still starts, just returns 503 on predict
+
+---
+
+#### Endpoint 1: GET /
+- health check endpoint
+- returns status, whether model is loaded, version
+- used to verify server is alive and running
+
+---
+
+#### Endpoint 2: POST /predict
+- main prediction endpoint
+- @app.post("/predict") tells FastAPI to run this on POST requests
+- passenger: PassengerInput → FastAPI auto-converts incoming JSON
+- encoding step:
+  - Sex: male → 0, female → 1
+  - Embarked: S → 0, C → 1, Q → 2
+  - MUST match exactly what we did in train.py
+- pd.DataFrame([{...}]) builds single row dataframe
+  - model.predict() expects dataframe not plain dictionary
+- model.predict(input_data)[0] → returns 0 or 1
+- model.predict_proba(input_data)[0][int(prediction)]
+  - predict_proba returns [[0.23, 0.77]]
+  - [0] gets first row
+  - [int(prediction)] gets probability of predicted class
+
+---
+
+#### The Big Picture of app/main.py
+JSON request comes in
+        ↓
+FastAPI validates input against PassengerInput schema
+        ↓
+Convert Sex and Embarked text to numbers
+        ↓
+Build pandas DataFrame
+        ↓
+model.predict() runs
+        ↓
+Return PredictionOutput as JSON response
+
+train.py     →   The Kitchen (prepares the food)
+app/main.p   →   The Waiter (serves it to customers)
+
+train.py — runs ONCE
+Download data
+clean data
+train model
+save model.pkl ✅ done, never runs again
+Its only job is to create the model.pkl file and stop. You run it once, you're done. It has nothing to do with the API.
+
+app/main.py — runs ALL THE TIME
+Server starts → loads model.pkl into memory
+                        ↓
+User sends request → /predict
+                        ↓
+API uses loaded model → makes prediction
+                        ↓
+Returns result to user
+Its job is to serve predictions to anyone who asks. It never trains anything. It just loads what train.py already built and uses it.
